@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SLG 纯粹推演引擎 - 经典解析+视觉强化版</title>
+    
+    <script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js" async></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        :root {
+            --primary: #4361ee;
+            --primary-hover: #3a53d0;
+            --danger: #ef233c;
+            --danger-hover: #d90429;
+            --success: #2ecc71;
+            --warning: #f39c12;
+            --bg-color: #f4f7fb;
+            --card-bg: #ffffff;
+            --text-main: #2b2d42;
+            --text-muted: #8d99ae;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            background-color: var(--bg-color); 
+            color: var(--text-main); 
+            margin: 0; 
+            padding: 20px; 
+        }
+        
+        h1 { text-align: center; color: var(--text-main); font-weight: 800; letter-spacing: 1px; margin-bottom: 30px; }
+        
+        /* ================= 登录页面样式 ================= */
+        #loginPage {
+            max-width: 420px;
+            margin: 100px auto;
+            background: var(--card-bg);
+            padding: 50px 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.08);
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+        #loginPage:hover { transform: translateY(-5px); }
+        .login-logo {
+            width: 100px; height: 100px; border-radius: 20px; object-fit: cover;
+            border: none; margin-bottom: 25px; box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+        }
+        .login-title { font-size: 1.6em; font-weight: 800; margin-bottom: 30px; }
+        .login-row { margin-bottom: 20px; text-align: left; }
+        .login-row label { display: block; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; font-size: 0.9em; }
+        .login-row input { 
+            width: 100%; padding: 12px 15px; border: 2px solid #edf2f4; border-radius: 10px; 
+            font-size: 1em; box-sizing: border-box; transition: border-color 0.3s;
+        }
+        .login-row input:focus { border-color: var(--primary); outline: none; }
+        .btn-login { 
+            background: var(--primary); color: white; border: none; padding: 14px; 
+            font-size: 1.1em; border-radius: 10px; cursor: pointer; width: 100%; 
+            font-weight: bold; transition: all 0.3s; margin-top: 10px; 
+        }
+        .btn-login:hover { background: var(--primary-hover); box-shadow: 0 8px 15px rgba(67, 97, 238, 0.3); }
+        #loginError { color: var(--danger); font-weight: 600; margin-top: 15px; display: none; font-size: 0.9em; }
+
+        /* ================= 主引擎样式 ================= */
+        .upload-section { text-align: center; margin-bottom: 30px; }
+        .btn-ocr-global { 
+            background: linear-gradient(135deg, #8e44ad, #9b59b6); color: white; border: none; 
+            padding: 16px 35px; font-size: 1.2em; border-radius: 50px; cursor: pointer; 
+            font-weight: bold; box-shadow: 0 10px 20px rgba(142, 68, 173, 0.2); transition: all 0.3s; 
+        }
+        .btn-ocr-global:hover { transform: translateY(-3px); box-shadow: 0 15px 25px rgba(142, 68, 173, 0.4); }
+        #loading { display: none; text-align: center; color: var(--warning); font-weight: bold; margin-top: 15px; }
+        
+        .container { display: flex; flex-wrap: wrap; gap: 25px; justify-content: center; max-width: 1200px; margin: 0 auto; }
+        
+        .panel { 
+            background: var(--card-bg); padding: 25px; border-radius: 16px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05); width: 45%; min-width: 400px; 
+            border-top: 6px solid var(--primary); transition: 0.3s; position: relative;
+        }
+        .panel.red { border-top-color: var(--danger); }
+        .title { font-size: 1.3em; font-weight: 800; margin-bottom: 20px; border-bottom: 2px solid #edf2f4; padding-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+        
+        .row { display: flex; justify-content: space-between; margin-bottom: 12px; align-items: center; background: #f8f9fa; padding: 8px 12px; border-radius: 8px; }
+        .row label { width: 35%; font-size: 0.95em; font-weight: 600;}
+        .row input, .row select { 
+            width: 60%; padding: 8px; border: 1px solid #dee2e6; border-radius: 6px; 
+            font-weight: 700; color: var(--primary); background: #fff;
+        }
+        .panel.red .row input { color: var(--danger); }
+        
+        .grid { 
+            display: grid; grid-template-columns: 20% 18% 18% 18% 18%; gap: 8px; 
+            text-align: center; font-size: 0.85em; margin-top: 20px; font-weight: 600;
+        }
+        .grid div { padding-bottom: 5px; color: var(--text-muted); }
+        .grid input { 
+            width: 100%; padding: 6px 0; text-align: center; border: 1px solid #dee2e6; 
+            border-radius: 6px; font-weight: 700; color: var(--text-main); background: #f8f9fa; transition: 0.2s;
+        }
+        .grid input:focus { border-color: var(--primary); background: #fff; outline: none; }
+        .grid input.enemy-stat { color: var(--danger); }
+        
+        .controls { display: flex; justify-content: center; gap: 20px; margin: 35px 0; flex-wrap: wrap; }
+        .btn-action { 
+            padding: 14px 28px; font-size: 1.1em; font-weight: 800; border: none; 
+            border-radius: 12px; cursor: pointer; color: white; transition: all 0.3s ease; 
+        }
+        .btn-single { background: var(--success); box-shadow: 0 8px 15px rgba(46, 204, 113, 0.2); } 
+        .btn-single:hover { background: #27ae60; transform: translateY(-2px); box-shadow: 0 12px 20px rgba(46, 204, 113, 0.3); }
+        .btn-1000 { background: var(--primary); box-shadow: 0 8px 15px rgba(67, 97, 238, 0.2); } 
+        .btn-1000:hover { background: var(--primary-hover); transform: translateY(-2px); }
+        .btn-opt { background: var(--warning); color: #fff; box-shadow: 0 8px 15px rgba(243, 156, 18, 0.2); } 
+        .btn-opt:hover { background: #e67e22; transform: translateY(-2px); }
+        
+        .dashboard-layout { display: flex; flex-direction: column; gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .chart-wrapper {
+            background: var(--card-bg); padding: 20px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+            display: none; height: 350px;
+        }
+        .logs { display: flex; gap: 20px; height: 300px; }
+        textarea { 
+            flex: 1; border-radius: 12px; border: 2px solid #edf2f4; padding: 15px; 
+            font-family: 'Courier New', Courier, monospace; resize: none; background: #fafbfc; 
+            line-height: 1.5; color: #333; font-size: 0.95em; outline: none; transition: 0.3s;
+        }
+        textarea:focus { border-color: var(--primary); background: #fff; }
+
+        @keyframes highlightFlash { 0% { box-shadow: 0 0 30px #f1c40f; transform: scale(1.02); } 100% { box-shadow: 0 10px 30px rgba(0,0,0,0.05); transform: scale(1); } }
+        .flash { animation: highlightFlash 1s ease-out; }
+    </style>
+</head>
+<body>
+
+    <div id="loginPage">
+        <img src="logo.png" alt="Logo" class="login-logo" onerror="this.src='https://via.placeholder.com/100?text=SLG';">
+        <div class="login-title">🛡️ 战术推演终端</div>
+        <div class="login-row">
+            <label>授权账号</label>
+            <input type="text" id="username" value="admin" placeholder="输入账号">
+        </div>
+        <div class="login-row">
+            <label>安全密匙</label>
+            <input type="password" id="password" value="123" placeholder="输入密码" onkeypress="if(event.keyCode==13) verifyLogin();">
+        </div>
+        <button class="btn-login" onclick="verifyLogin()">登 录 系 统</button>
+        <p id="loginError">❌ 权限不足或密匙错误！</p>
+    </div>
+
+    <div id="mainApp" style="display: none;">
+        <h1>🛡️ SLG 战术推演引擎 <span style="font-size: 0.5em; color: var(--primary); vertical-align: middle;"> 原版OCR + 可视化增强</span></h1>
+        
+        <div class="upload-section">
+            <input type="file" id="fileGlobal" accept="image/*" style="display:none" onchange="runGlobalOCR(event)">
+            <button class="btn-ocr-global" onclick="document.getElementById('fileGlobal').click()">
+                📸 上传完整战报截图 (一键提取 双方兵力 与 加成属性)
+            </button>
+            <div id="loading">⏳ 正在执行图像高光提纯与全盘扫描，请耐心稍候...</div>
+        </div>
+
+        <div class="container">
+            <div class="panel" id="army1">
+                <div class="title">🔵 我方先锋 (军团 1)</div>
+                <div class="row"><label>兵种等阶:</label><select class="tier"><option value="1">T1</option><option value="8">T8</option><option value="9">T9</option><option value="10" selected>T10</option></select></div>
+                <div class="row"><label>火晶等级:</label><select class="fire"><option value="0">无</option><option value="1">火1</option><option value="3">火3</option><option value="5" selected>火5</option></select></div>
+                <div style="margin: 15px 0; border-top: 1px dashed #dee2e6;"></div>
+                <div class="row"><label>🛡️ 盾兵兵力:</label><input type="number" class="c-shield" value="0"></div>
+                <div class="row"><label>🗡️ 矛兵兵力:</label><input type="number" class="c-spear" value="0"></div>
+                <div class="row"><label>🏹 射手兵力:</label><input type="number" class="c-archer" value="0"></div>
+                <div class="grid">
+                    <div></div><div>攻(A)%</div><div>防(D)%</div><div>穿(P)%</div><div>血(H)%</div>
+                    <div>盾兵</div><input class="s-A" value="0"><input class="s-D" value="0"><input class="s-P" value="0"><input class="s-H" value="0">
+                    <div>矛兵</div><input class="sp-A" value="0"><input class="sp-D" value="0"><input class="sp-P" value="0"><input class="sp-H" value="0">
+                    <div>射手</div><input class="a-A" value="0"><input class="a-D" value="0"><input class="a-P" value="0"><input class="a-H" value="0">
+                </div>
+            </div>
+
+            <div class="panel red" id="army2">
+                <div class="title">🔴 敌方阵列 (军团 2)</div>
+                <div class="row"><label>兵种等阶:</label><select class="tier"><option value="1">T1</option><option value="8">T8</option><option value="9">T9</option><option value="10" selected>T10</option></select></div>
+                <div class="row"><label>火晶等级:</label><select class="fire"><option value="0">无</option><option value="1">火1</option><option value="3">火3</option><option value="5" selected>火5</option></select></div>
+                <div style="margin: 15px 0; border-top: 1px dashed #dee2e6;"></div>
+                <div class="row"><label>🛡️ 盾兵兵力:</label><input type="number" class="c-shield" value="0"></div>
+                <div class="row"><label>🗡️ 矛兵兵力:</label><input type="number" class="c-spear" value="0"></div>
+                <div class="row"><label>🏹 射手兵力:</label><input type="number" class="c-archer" value="0"></div>
+                <div class="grid">
+                    <div></div><div>攻(A)%</div><div>防(D)%</div><div>穿(P)%</div><div>血(H)%</div>
+                    <div>盾兵</div><input class="s-A enemy-stat" value="0"><input class="s-D enemy-stat" value="0"><input class="s-P enemy-stat" value="0"><input class="s-H enemy-stat" value="0">
+                    <div>矛兵</div><input class="sp-A enemy-stat" value="0"><input class="sp-D enemy-stat" value="0"><input class="sp-P enemy-stat" value="0"><input class="sp-H enemy-stat" value="0">
+                    <div>射手</div><input class="a-A enemy-stat" value="0"><input class="a-D enemy-stat" value="0"><input class="a-P enemy-stat" value="0"><input class="a-H enemy-stat" value="0">
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-action btn-single" onclick="runSimulation('single')">⚔️ 单场可视化推演</button>
+            <button class="btn-action btn-1000" onclick="runSimulation('1000')">📊 蒙特卡洛 1000 场</button>
+            <button class="btn-action btn-opt" onclick="runOptimization()">🧠 AI 兵力配比寻优</button>
+            <button class="btn-action" style="background: #95a5a6;" onclick="logout()">登出</button>
+        </div>
+
+        <div class="dashboard-layout">
+            <div class="chart-wrapper" id="chartArea">
+                <canvas id="battleChart"></canvas>
+            </div>
+            
+            <div class="logs">
+                <textarea id="logOut" readonly placeholder="📜 战报日志将在此输出..."></textarea>
+                <textarea id="sumOut" readonly placeholder="📊 战斗数据文本总结..."></textarea>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let battleChartInstance = null;
+
+    function verifyLogin() {
+        if (document.getElementById('username').value === 'admin' && document.getElementById('password').value === '123') {
+            document.getElementById('loginPage').style.display = 'none';
+            document.getElementById('mainApp').style.display = 'block';
+            document.getElementById('loginError').style.display = 'none';
+        } else {
+            document.getElementById('loginError').style.display = 'block';
+        }
+    }
+
+    function logout() {
+        document.getElementById('mainApp').style.display = 'none';
+        document.getElementById('loginPage').style.display = 'block';
+    }
+
+    // ==========================================
+    // 完全搬运原版图像预处理 (来自对话开头)
+    // ==========================================
+    function preprocessImage(file) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
+                
+                for (let i = 0; i < data.length; i += 4) {
+                    const r = data[i], g = data[i+1], b = data[i+2];
+                    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+                    if (brightness < 200) { 
+                        data[i] = data[i+1] = data[i+2] = 0; 
+                    } else {
+                        data[i] = data[i+1] = data[i+2] = 255; 
+                    }
+                }
+                ctx.putImageData(imageData, 0, 0);
+                resolve(canvas.toDataURL('image/png'));
+            };
+            const reader = new FileReader();
+            reader.onload = (e) => { img.src = e.target.result; };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function triggerFlash() {
+        document.getElementById('army1').classList.remove('flash');
+        document.getElementById('army2').classList.remove('flash');
+        void document.getElementById('army1').offsetWidth; 
+        document.getElementById('army1').classList.add('flash');
+        document.getElementById('army2').classList.add('flash');
+    }
+
+    // ==========================================
+    // 完全搬运原版OCR调用 (来自对话开头)
+    // ==========================================
+    async function runGlobalOCR(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        
+        const loading = document.getElementById('loading');
+        loading.style.display = 'block';
+        logMsg("⚙️ 正在执行图像高光提纯，准备全盘提取数据...\n", true);
+
+        try {
+            const cleanImageBase64 = await preprocessImage(file);
+            // 确保 tesseract 对象已加载
+            if (typeof Tesseract === 'undefined') {
+                throw new Error("OCR 核心引擎尚未加载完成，请检查网络或稍后再试！");
+            }
+            const worker = await Tesseract.createWorker('chi_sim+eng');
+            await worker.setParameters({ tessedit_pageseg_mode: '6' });
+
+            const ret = await worker.recognize(cleanImageBase64);
+            await worker.terminate();
+            
+            const text = ret.data.text;
+            logMsg("✅ 扫描结束！开始分离【出征兵力】与【加成属性】...\n");
+            
+            parseAllData(text);
+            triggerFlash();
+        } catch (err) {
+            alert("OCR 引擎启动失败！\n报错信息: " + err.message);
+        }
+        loading.style.display = 'none';
+        event.target.value = '';
+    }
+
+    // ==========================================
+    // 完全搬运原版解析逻辑 (来自对话开头)
+    // ==========================================
+    function parseAllData(text) {
+        const lines = text.split('\n');
+        let filledStats = 0, filledTroops = 0;
+        
+        let troopMatches = text.match(/\b\d{1,3}(?:,\d{3})+\b|\b[1-9]\d{3,}\b/g);
+        
+        if (troopMatches && troopMatches.length >= 6) {
+            let counts = troopMatches.slice(0, 6).map(n => parseInt(n.replace(/,/g, '')));
+            const uList = ['shield', 'spear', 'archer'];
+            for(let i=0; i<3; i++) {
+                let el1 = document.querySelector(`#army1 .c-${uList[i]}`);
+                if(el1) { el1.value = counts[i]; filledTroops++; }
+                let el2 = document.querySelector(`#army2 .c-${uList[i]}`);
+                if(el2) { el2.value = counts[i+3]; filledTroops++; }
+            }
+        }
+        
+        let mergedLines = [];
+        let currentLine = "";
+
+        function hasKeyword(str) {
+            let clean = str.replace(/\s+/g, '');
+            return /(盾|币|步|防卫|面|矛|弟|第|枪|骑|长|射|圣|对|弓|弩)/.test(clean) &&
+                   /(攻|武|击|甲|御|征|穿|破|透|血|命|体|值|生|人)/.test(clean);
+        }
+
+        lines.forEach(line => {
+            if (hasKeyword(line)) {
+                if (currentLine) mergedLines.push(currentLine);
+                currentLine = line; 
+            } else {
+                currentLine += " " + line;
+            }
+        });
+        if (currentLine) mergedLines.push(currentLine);
+
+        mergedLines.forEach(line => {
+            let cleanLine = line.replace(/\s+/g, '');
+            let unit = null;
+            if (/(盾|币|步|防卫|面)/.test(cleanLine)) unit = 's';
+            else if (/(矛|弟|第|枪|骑|长)/.test(cleanLine)) unit = 'sp';
+            else if (/(射|圣|对|弓|弩)/.test(cleanLine)) unit = 'a';
+
+            let stat = null;
+            if (/(攻|武|击)/.test(cleanLine)) stat = 'A';
+            else if (/(防|甲|御|征)/.test(cleanLine) && !/(穿|破)/.test(cleanLine)) stat = 'D'; 
+            else if (/(穿|破|透)/.test(cleanLine)) stat = 'P'; 
+            else if (/(血|命|体|值|生|人)/.test(cleanLine)) stat = 'H';
+
+            if (unit && stat) {
+                let numMatches = line.match(/\d+\.\d+/g);
+                if (!numMatches || numMatches.length < 2) {
+                    let allNums = line.match(/\d+/g) || [];
+                    numMatches = allNums.filter(n => parseInt(n) > 9); 
+                }
+                
+                if (numMatches && numMatches.length >= 2) {
+                    let valLeft = numMatches[0];
+                    let valRight = numMatches[numMatches.length - 1];
+                    const input1 = document.querySelector(`#army1 .${unit}-${stat}`);
+                    if (input1) { input1.value = valLeft; filledStats++; }
+                    const input2 = document.querySelector(`#army2 .${unit}-${stat}`);
+                    if (input2) { input2.value = valRight; filledStats++; }
+                } else if (numMatches && numMatches.length === 1) {
+                    let valLeft = numMatches[0];
+                    const input1 = document.querySelector(`#army1 .${unit}-${stat}`);
+                    if (input1) { input1.value = valLeft; filledStats++; }
+                }
+            }
+        });
+        
+        let msg = "🎯 全自动提取报告：\n";
+        msg += `  🪖 成功识别并填入 ${filledTroops} 个兵力数据\n`;
+        msg += `  📈 成功识别并填入 ${filledStats} 个属性加成\n`;
+        if (filledTroops === 6 && filledStats > 20) {
+            msg += "✅ 堪称完美！双方数据已全部复位，长官可以随时点击寻优！\n";
+        } else {
+            msg += "⚠️ 提取可能存在遗漏，请快速人工校对一眼空白框。\n";
+        }
+        logMsg(msg);
+    }
+
+    // ==========================================
+    // 战斗底层运算引擎
+    // ==========================================
+    const k_dict = { shield: 1, spear: 3, archer: 4 };
+    const L_dict = { shield: 300, spear: 100, archer: 75 };
+    const fire_factors = { 0: 1.0, 1: 1.04, 2: 1.092, 3: 1.146, 4: 1.204, 5: 1.264 };
+
+    function logMsg(msg, clear = false) {
+        const la = document.getElementById('logOut');
+        if (clear) la.value = ""; la.value += msg; la.scrollTop = la.scrollHeight;
+    }
+    function sumOut(msg, clear = false) {
+        const sa = document.getElementById('sumOut');
+        if (clear) sa.value = ""; sa.value += msg;
+    }
+
+    function extractArmy(armyId) {
+        const div = document.getElementById(armyId);
+        const t_num = parseInt(div.querySelector('.tier').value), f_num = parseInt(div.querySelector('.fire').value);
+        const T = {
+            shield: parseInt(div.querySelector('.c-shield').value) || 0,
+            spear: parseInt(div.querySelector('.c-spear').value) || 0,
+            archer: parseInt(div.querySelector('.c-archer').value) || 0
+        };
+        const S = { shield: {}, spear: {}, archer: {} }, uMap = { 's': 'shield', 'sp': 'spear', 'a': 'archer' };
+        ['s', 'sp', 'a'].forEach(p => {
+            ['A', 'D', 'P', 'H'].forEach(st => {
+                S[uMap[p]][st] = (parseFloat(div.querySelector(`.${p}-${st}`).value) || 0) / 100.0;
+            });
+        });
+        return { T, S, coef: t_num * fire_factors[f_num], t_num, f_num, total: T.shield + T.spear + T.archer };
+    }
+
+    function calcStrike(atkU, atkC, Satk, defU, Sdef, nMin, catk, cdef, ic, icr, ib, ig) {
+        if (atkC <= 0 || nMin <= 0) return { k: 0, extra: 0, mult: 1.0 };
+        let atk = Math.sqrt(nMin) * k_dict[atkU] * Math.max(0.01, 1.0 + Satk[atkU].A) * Math.max(0.01, 1.0 + Satk[atkU].P) * Math.sqrt(atkC);
+        if (atkU === 'shield' && defU === 'spear') atk *= 1.1;
+        if (atkU === 'spear' && defU === 'archer') atk *= 1.1;
+        if (atkU === 'archer' && defU === 'shield') atk *= 1.1;
+        let mult = 1.0;
+        if (atkU === 'archer') { if (ic) atk *= 2.0; if (ib) { atk *= 1.5; mult = 1.5; } }
+        if (atkU === 'spear' && icr) { atk *= 2.0; mult = 2.0; }
+        let hp = L_dict[defU] * Math.max(0.01, 1.0 + Sdef[defU].D) * Math.max(0.01, 1.0 + Sdef[defU].H);
+        if (defU === 'shield' && atkU === 'spear') hp *= 1.1;
+        let k = (atk / hp) * (catk / cdef);
+        if (defU === 'shield' && ig) k *= 0.64;
+        return { k, extra: mult > 1.0 ? k - (k / mult) : 0, mult };
+    }
+
+    function simulateCore(A1, A2, wLog) {
+        let T1 = {...A1.T}, T2 = {...A2.T}, rnd = 0, nMin = Math.min(A1.total, A2.total);
+        let fc1 = {s:0, sp:0, a:0, ex:0}, fc2 = {s:0, sp:0, a:0, ex:0};
+        let km1 = {shield:0, spear:0, archer:0}, km2 = {shield:0, spear:0, archer:0};
+        let bs = {f1:0, c1:0, f2:0, c2:0};
+        
+        const getP = l => l >= 5 ? [0.375, 0.15, 0.3] : (l >= 3 ? [0.25, 0.1, 0.2] : [0,0,0]);
+        let [g1, cr1, b1] = A1.t_num > 6 ? getP(A1.f_num) : [0,0,0], [f1, c1] = A1.t_num > 6 ? [0.2, 0.1] : [0,0];
+        let [g2, cr2, b2] = A2.t_num > 6 ? getP(A2.f_num) : [0,0,0], [f2, c2] = A2.t_num > 6 ? [0.2, 0.1] : [0,0];
+
+        while ((T1.shield+T1.spear+T1.archer) > 0.1 && (T2.shield+T2.spear+T2.archer) > 0.1) {
+            rnd++; if (rnd > 2000) break;
+            let front1 = T1.shield > 0 ? 'shield' : (T1.spear > 0 ? 'spear' : 'archer');
+            let front2 = T2.shield > 0 ? 'shield' : (T2.spear > 0 ? 'spear' : 'archer');
+
+            let rg1 = Math.random() < g1, rcr1 = Math.random() < cr1, rb1 = Math.random() < b1, rf1 = Math.random() < f1, rc1 = Math.random() < c1;
+            let rg2 = Math.random() < g2, rcr2 = Math.random() < cr2, rb2 = Math.random() < b2, rf2 = Math.random() < f2, rc2 = Math.random() < c2;
+
+            if (rf1 && T1.spear > 0) bs.f1++; if (rc1 && T1.archer > 0) bs.c1++;
+            if (rf2 && T2.spear > 0) bs.f2++; if (rc2 && T2.archer > 0) bs.c2++;
+            if (rg1 && T1.shield > 0 && front1 === 'shield') fc1.s++; if (rcr1 && T1.spear > 0) fc1.sp++; if (rb1 && T1.archer > 0) fc1.a++;
+            if (rg2 && T2.shield > 0 && front2 === 'shield') fc2.s++; if (rcr2 && T2.spear > 0) fc2.sp++; if (rb2 && T2.archer > 0) fc2.a++;
+
+            let cK1 = {shield:0, spear:0, archer:0}, cK2 = {shield:0, spear:0, archer:0};
+            const att = (aU, c, dU, Sa, Sd, ca, cd, ic, icr, ib, ig, fS, km, cK) => {
+                let r = calcStrike(aU, c, Sa, dU, Sd, nMin, ca, cd, ic, icr, ib, ig);
+                cK[dU] += r.k; km[aU] += r.k; if (r.mult > 1.0) fS.ex += r.extra;
+            };
+
+            for (let u of ['shield', 'spear', 'archer']) {
+                if (T1[u] > 0) att(u, T1[u], (u==='spear' && rf1 && T2.archer>0)?'archer':front2, A1.S, A2.S, A1.coef, A2.coef, u==='archer'&&rc1, u==='spear'&&rcr1, u==='archer'&&rb1, front2==='shield'&&rg2, fc1, km1, cK2);
+            }
+            for (let u of ['shield', 'spear', 'archer']) {
+                if (T2[u] > 0) att(u, T2[u], (u==='spear' && rf2 && T1.archer>0)?'archer':front1, A2.S, A1.S, A2.coef, A1.coef, u==='archer'&&rc2, u==='spear'&&rcr2, u==='archer'&&rb2, front1==='shield'&&rg1, fc2, km2, cK1);
+            }
+
+            T1.shield = Math.max(0, T1.shield - cK1.shield); T1.spear = Math.max(0, T1.spear - cK1.spear); T1.archer = Math.max(0, T1.archer - cK1.archer);
+            T2.shield = Math.max(0, T2.shield - cK2.shield); T2.spear = Math.max(0, T2.spear - cK2.spear); T2.archer = Math.max(0, T2.archer - cK2.archer);
+        }
+        return { win: (T1.shield+T1.spear+T1.archer) > (T2.shield+T2.spear+T2.archer) ? 1 : 2, rnd, T1, T2, fc1, fc2, km1, km2, bs }; 
+    }
+
+    // ==========================================
+    // 图表绘制逻辑
+    // ==========================================
+    function drawChart(A1, A2, res) {
+        document.getElementById('chartArea').style.display = 'block';
+        const ctx = document.getElementById('battleChart').getContext('2d');
+        
+        if (battleChartInstance) battleChartInstance.destroy();
+
+        battleChartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['🛡️ 盾兵', '🗡️ 矛兵', '🏹 射手'],
+                datasets: [
+                    { label: '军团1 剩余存活', data: [res.T1.shield, res.T1.spear, res.T1.archer], backgroundColor: 'rgba(67, 97, 238, 0.8)' },
+                    { label: '军团2 剩余存活', data: [res.T2.shield, res.T2.spear, res.T2.archer], backgroundColor: 'rgba(239, 35, 60, 0.8)' },
+                    { label: '军团1 击杀数', data: [res.km1.shield, res.km1.spear, res.km1.archer], backgroundColor: 'rgba(46, 204, 113, 0.6)', hidden: true },
+                    { label: '军团2 击杀数', data: [res.km2.shield, res.km2.spear, res.km2.archer], backgroundColor: 'rgba(243, 156, 18, 0.6)', hidden: true }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { position: 'top' }, title: { display: true, text: '⚔️ 战后兵力与战损对比' } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+
+    function runSimulation(mode) {
+        const A1 = extractArmy('army1'), A2 = extractArmy('army2');
+        if (A1.total === 0 || A2.total === 0) return alert("配置错误：双方必须部署兵力！");
+
+        if (mode === 'single') {
+            let res = simulateCore(A1, A2, true);
+            logMsg(`⚔️ 模拟结束，共交锋 ${res.rnd} 回合！\n`, true);
+            
+            let cn = {shield:'盾兵', spear:'矛兵', archer:'射手'}, sumText = `🏁 战报总结 (耗时 ${res.rnd} 回合)\n\n`;
+            
+            [ [A1, res.T1, res.km1, res.fc1, res.bs.f1, res.bs.c1, "🔵 我方军团"], 
+              [A2, res.T2, res.km2, res.fc2, res.bs.f2, res.bs.c2, "🔴 敌方军团"] ].forEach(([A, Trem, km, fc, flank, combo, title]) => {
+                sumText += `==== ${title} ====\n🔥 战术: 奇袭[${flank}] | 连击[${combo}]\n`;
+                sumText += `🔮 火晶: 盾[${fc.s}] 矛[${fc.sp}] 弓[${fc.a}] | 爆发额外斩杀: +${fc.ex.toFixed(0)}\n`;
+                for(let u of ['shield', 'spear', 'archer']){
+                    if(A.T[u] > 0) sumText += `🪖 ${cn[u]}: 战前 ${A.T[u]} -> 幸存 ${Trem[u].toFixed(0)} | 杀敌: ${km[u].toFixed(0)}\n`;
+                }
+                sumText += "\n";
+            });
+            sumOut(sumText, true);
+            drawChart(A1, A2, res);
+        } 
+        else if (mode === '1000') {
+            document.getElementById('chartArea').style.display = 'none';
+            logMsg("📊 启动蒙特卡洛矩阵，推演 1000 场...\n", true);
+            setTimeout(() => {
+                let w1=0, w2=0, dr=0;
+                for(let i=0; i<1000; i++){
+                    let res = simulateCore(A1, A2, false);
+                    if(res.rnd > 2000) dr++; else if(res.win === 1) w1++; else w2++;
+                }
+                logMsg(`\n✅ 1000 场实战模拟完成！\n🏆 我方胜率: ${(w1/10).toFixed(1)}%\n💀 敌方胜率: ${(w2/10).toFixed(1)}%\n🤝 平局概率: ${(dr/10).toFixed(1)}%\n`);
+            }, 50);
+        }
+    }
+
+    function runOptimization() {
+        document.getElementById('chartArea').style.display = 'none';
+        const A1 = extractArmy('army1'), A2 = extractArmy('army2');
+        if (A1.total === 0 || A2.total === 0) return alert("配置错误：无兵力");
+
+        logMsg("🧠 启动【动态剪枝 AI 寻优引擎】...\n", true);
+        setTimeout(() => {
+            let base_w = 0, base_surv = 0;
+            for(let i=0; i<50; i++){
+                let r = simulateCore(A1, A2, false);
+                if(r.win === 1) { base_w++; base_surv += (r.T1.shield + r.T1.spear + r.T1.archer); }
+            }
+            let base_rate = (base_w / 50) * 100, avg_surv = base_w > 0 ? base_surv / base_w : 0;
+            logMsg(`📉 基准配比胜率 ${base_rate.toFixed(1)}% | 胜局均存活 ${avg_surv.toFixed(0)} 人\n\n➤ 正在全域穷举并提取最优解...\n`);
+            
+            let coarse = [];
+            for (let s = 0; s <= 100; s += 3) {
+                for (let sp = 0; sp <= 100 - s; sp += 3) {
+                    let a = 100 - s - sp;
+                    let testA1 = {...A1, T: {shield: A1.total*s/100, spear: A1.total*sp/100, archer: A1.total*a/100}};
+                    let wins = 0, surv = 0;
+                    for (let i = 0; i < 10; i++) {
+                        let r = simulateCore(testA1, A2, false);
+                        if (r.win === 1) { wins++; surv += (r.T1.shield + r.T1.spear + r.T1.archer); }
+                        if (i === 4 && wins === 0) break; if (i === 7 && wins < 2) break;
+                    }
+                    if (wins >= 3) coarse.push({wins, surv: surv/wins, s, sp, a});
+                }
+            }
+
+            if(coarse.length === 0) return logMsg("❌ 战力绝对悬殊！任何配比均无法取胜。\n");
+
+            coarse.sort((x,y) => x.wins !== y.wins ? y.wins - x.wins : y.surv - x.surv);
+            let tops = coarse.slice(0, 15), finalRes = [];
+            
+            for(let c of tops){
+                let testA1 = {...A1, T: {shield: A1.total*c.s/100, spear: A1.total*c.sp/100, archer: A1.total*c.a/100}};
+                let wins = 0, surv = 0;
+                for (let i = 0; i < 50; i++) {
+                    let r = simulateCore(testA1, A2, false);
+                    if (r.win === 1) { wins++; surv += (r.T1.shield + r.T1.spear + r.T1.archer); }
+                }
+                finalRes.push({rate: (wins/50)*100, surv: wins > 0 ? surv/wins : 0, s: c.s, sp: c.sp, a: c.a});
+            }
+
+            finalRes.sort((x,y) => x.rate !== y.rate ? y.rate - x.rate : y.surv - x.surv);
+            let top5 = finalRes.slice(0, 5);
+
+            logMsg("\n🏆 寻优结束！推荐以下 5 套最优配兵：\n");
+            top5.forEach((r, idx) => {
+                let mk = (r.rate > base_rate || (r.rate === base_rate && r.surv > avg_surv + 100)) ? "⭐" : "🔹";
+                logMsg(`${mk} 方案 ${idx+1}: [盾 ${r.s}% | 矛 ${r.sp}% | 弓 ${r.a}%]  =>  胜率: ${r.rate.toFixed(1)}% | 均存活: ${r.surv.toFixed(0)}\n`);
+            });
+        }, 100); 
+    }
+</script>
+</body>
+</html>
